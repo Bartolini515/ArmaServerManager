@@ -92,8 +92,13 @@ class GhostFolder:
         )
         return owned_path
 
-    def move_files(self, destination_path: str, internal_path: str | None = None) -> None:
+    def move_files(self, destination_path: str, internal_path: str | None = None, *,
+                   expected_root_identity: tuple[int, int] | None = None,
+                   expected_names: set[str] | None = None) -> None:
         """Publish each downloaded item through a private destination sibling."""
+        if expected_root_identity is not None:
+            self._move_files_pinned(destination_path, internal_path, expected_root_identity, expected_names)
+            return
         source = (
             self.ghost_folder_path
             if internal_path is None
@@ -157,6 +162,68 @@ class GhostFolder:
                     # Keep the stage in the ownership registry. The outer
                     # owner gets one safe cleanup retry and reports any
                     # residual through DownloadResult metadata.
+
+    def _move_files_pinned(self, destination_path: str, internal_path: str | None,
+                           expected_root_identity: tuple[int, int],
+                           expected_names: set[str] | None) -> None:
+        """Publish update content through a pinned Linux directory descriptor."""
+        from ..mod_update_files import BackupUncertainError, _remove_tree
+
+        if not sys.platform.startswith('linux') or not expected_names:
+            raise BackupUncertainError('Pinned mod publication is unavailable')
+        source = os.path.realpath(os.path.join(self.ghost_folder_path, internal_path or ''))
+        if not _is_within(self.ghost_folder_path, source):
+            raise BackupUncertainError('Download source escaped its workspace')
+        root = os.path.abspath(destination_path)
+        handles = _open_posix_parent_chain(root, *expected_root_identity)
+        if not handles:
+            raise BackupUncertainError('Mod root identity changed')
+        root_fd = handles[-1]
+        try:
+            with os.scandir(source) as directory:
+                entries = list(directory)
+            if {entry.name for entry in entries} != expected_names:
+                raise BackupUncertainError('Unexpected downloaded mod content')
+            for entry in entries:
+                if not entry.is_dir(follow_symlinks=False):
+                    raise BackupUncertainError('Downloaded mod is not a directory')
+                self._ensure_active()
+                name = f'.asm-update-stage-{uuid.uuid4().hex}'
+                os.mkdir(name, 0o700, dir_fd=root_fd)
+                stage_fd = None
+                identity = None
+                try:
+                    metadata = os.stat(name, dir_fd=root_fd, follow_symlinks=False)
+                    identity = (metadata.st_dev, metadata.st_ino)
+                    stage_fd = _open_posix_directory(root_fd, name, *identity)
+                    if stage_fd is None or not _private_posix_quarantine_is_safe(
+                        stage_fd, os.fstat(stage_fd), expected_root_identity[0]
+                    ):
+                        raise BackupUncertainError('Cannot verify private publication stage')
+                    payload = f'/proc/self/fd/{stage_fd}/payload'
+                    _reject_nested_symlinks(entry.path)
+                    self._ensure_active()
+                    shutil.copytree(entry.path, payload, symlinks=True)
+                    _reject_nested_symlinks(payload)
+                    _publish_pinned_update(root, root_fd, stage_fd, entry.name,
+                                           expected_root_identity, self._ensure_active)
+                finally:
+                    try:
+                        if stage_fd is None or identity is None:
+                            raise BackupUncertainError('Unverified publication stage')
+                        _remove_tree(stage_fd, self._ensure_active)
+                        if _posix_identity_at(root_fd, name) != identity:
+                            raise BackupUncertainError('Publication stage identity changed')
+                        self._ensure_active()
+                        os.rmdir(name, dir_fd=root_fd)
+                    except Exception as exc:
+                        self.retained = True
+                        raise BackupUncertainError('Publication stage cleanup is incomplete') from exc
+                    finally:
+                        if stage_fd is not None:
+                            os.close(stage_fd)
+        finally:
+            _close_posix_descriptors(handles)
 
     def cleanup(self) -> bool:
         """Remove only directories created by this operation; never mask errors."""
@@ -283,6 +350,31 @@ class GhostFolder:
             raise LeaseLostError() from None
         if self.before_shared_write is not None:
             self.before_shared_write()
+
+
+def _publish_pinned_update(root: str, root_fd: int, stage_fd: int, name: str,
+                           root_identity: tuple[int, int], ensure_active: Callable[[], None]) -> None:
+    from ..mod_update_files import BackupUncertainError
+
+    metadata = os.stat('payload', dir_fd=stage_fd, follow_symlinks=False)
+    if not stat.S_ISDIR(metadata.st_mode) or metadata.st_dev != root_identity[0]:
+        raise BackupUncertainError('Staged mod is not a same-filesystem directory')
+    payload_identity = (metadata.st_dev, metadata.st_ino)
+    handles = _open_posix_parent_chain(root, *root_identity)
+    if not handles:
+        raise BackupUncertainError('Mod root identity changed before publication')
+    _close_posix_descriptors(handles)
+    ensure_active()
+    try:
+        _renameat2_noreplace(stage_fd, 'payload', root_fd, name)
+    except OSError as exc:
+        raise BackupUncertainError('Cannot safely publish the updated mod') from exc
+    if _posix_identity_at(root_fd, name) != payload_identity:
+        raise BackupUncertainError('Published mod identity changed')
+    handles = _open_posix_parent_chain(root, *root_identity)
+    if not handles:
+        raise BackupUncertainError('Mod root identity changed during publication')
+    _close_posix_descriptors(handles)
 
 
 def _open_owned_directory(
