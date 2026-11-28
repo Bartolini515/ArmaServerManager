@@ -18,6 +18,8 @@ Only single-model deletion routed through the managed service carries the intend
 
 ## Downloads and Redis
 
+Shared update backup and restore is implemented for Linux only; other platforms fail closed before moving mod data and require attention. The Windows-hosted tests do not verify native Linux filesystem behavior. Restoration refuses to overwrite an occupied target, so a partial fresh download can require offline recovery. Secure backup assumes the configured root and its parent chain satisfy the filesystem trust checks. Database state, SteamCMD writes, and filesystem renames do not provide power-loss atomicity; external writers are outside the coordination boundary. Directory existence does not prove downloaded contents are complete.
+
 The preliminary SteamCMD connection check allows 60 seconds; slow or failed startup can still time out and leave attention when process cleanup is uncertain. Increasing this limit reduces premature cancellation but does not prove the cause of an individual incident.
 
 The worker combines an owner-token renewable lease with durable database claims and checks both before shared writes. The lease alone is not a durable task claim or fence. The download view reuses same-instance work and resolves lifecycle/global conflicts before new-admission config/preset/disk preflight. It records static attention when an unfinished download disagrees with terminal Celery state, and late delivery/claim/readiness paths honor that fence. Preparation failures before secret-redactor initialization use a fixed diagnostic and do not format the original exception.

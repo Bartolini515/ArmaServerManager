@@ -32,6 +32,16 @@ Administrators with host and database access can inspect current attention recor
 
 To retire one specific reservation, first independently verify that every download worker and associated SteamCMD process is stopped, cannot resume, and no other host or external writer uses the shared files. Keep workers stopped throughout the repair, preserve evidence, and ensure a current database backup. Run `python manage.py resolve_download_attention TASK_ID` for a dry run, then `python manage.py resolve_download_attention TASK_ID --apply --confirm-quiescent`. The confirmation is an operator attestation, not an automatic process check. The command takes the lifecycle lock, rejects non-download, finished, superseded or non-attention tasks, and sets only `superseded_at`; it retains the reason and workspace evidence and fences late delivery. It does not touch Redis, files, process state, or instance readiness. Restart the download worker only after successful repair. Existing reserved messages may still be delivered, but their retired binding cannot be claimed. A different unfinished download may still block admission.
 
+## Shared mod update requires attention
+
+From the backend directory, `python manage.py mod_update_attention` lists unfinished jobs and their item states without host paths. An unfinished job fences starts, instance downloads, and further updates. Secure backups currently require Linux; on other platforms the worker fails closed before moving mod data and leaves attention.
+
+History and detail reads also mark an unfinished job as attention when the Celery state is terminal, the queued job is older than 15 minutes, or the claimed job is older than 24 hours. This keeps the fence in place; it does not establish that a worker or process has stopped.
+
+An authorized operator must independently stop and prevent resumption of all relevant workers and SteamCMD processes, preserve evidence, and inspect and repair the mod filesystem before retiring a fence. Backup evidence, when present, is under the configured mod root as `.asm-mod-update-<job UUID>-<item id>/payload`. A restore refuses to replace an occupied mod directory; do not remove either copy until the correct recovery is established. The application does not verify external writers or automatically repair files.
+
+Run `python manage.py resolve_mod_update_attention <job UUID>` for a dry run. After verifying quiescence and filesystem safety, use `python manage.py resolve_mod_update_attention <job UUID> --apply --confirm-quiescent --confirm-filesystem-safe`. Both flags are operator attestations. Applying marks pending/running items failed and the job finished; it does not move or delete files or stop processes. Keep workers stopped until repair and retirement are complete.
+
 ## Server will not start
 
 Confirm the instance is in `stopped`, has required installed mods, and has valid preset/start/log references. A start reservation may still fail because the configured Arma path, script permission, content, port, or log path is unavailable. If state is `unknown` or process identity is uncertain, do not retry starts or use a PID-only repair.

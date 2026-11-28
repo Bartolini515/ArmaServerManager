@@ -27,6 +27,7 @@ This document maps responsibilities without listing every file. Code and tests r
 | Logging | Per-operation files, grouped Celery logs, safe error records | `backend/main/utils/operation_logging.py`, `backend/main/tasks.py`, `backend/main/views.py` |
 | Administration | Django admin registration and port population command | `backend/main/admin.py`, `backend/main/management/` |
 | Download attention repair | Read-only inspection and operator-attested offline retirement of one download binding | `backend/main/management/commands/download_attention.py`, `backend/main/management/commands/resolve_download_attention.py` |
+| Shared mod updates | Staff API, durable job admission and worker, secure backup, offline attention repair | `backend/main/mod_updates.py`, `backend/main/mod_update_files.py`, `backend/main/management/commands/mod_update_attention.py`, `backend/main/management/commands/resolve_mod_update_attention.py`, `frontend/src/components/moderatorPanel/ModUpdates.tsx` |
 | Offline path relocation | Dry-run and transactional update of validated instance/profile paths | `backend/main/management/commands/relocate_arma_paths.py` |
 | Test isolation | Temporary settings, SQLite runner, fakes, runtime-path guards, and Python DNS resolver guards | `backend/testsupport/`, `scripts/test_backend.py` |
 

@@ -44,6 +44,10 @@ The accepted worker uses durable binding claims and these attention fields. The 
 
 A single fixed row (ID 1) serializes lifecycle decisions across instances. The migration seeds the row and marks existing rows that show a running state or PID as `unknown` for fail-closed handling. SQLite tests cannot prove MySQL lock behavior under production concurrency.
 
+### `ModUpdate` and `ModUpdateItem`
+
+Migration `0013_mod_updates` adds UUID-keyed shared update jobs and their cascading item rows. A job records nullable actor, scope, status, creation, claim and finish times, the configured mod directory snapshot, root device and inode, and an attention reason. An item records its ID or a static unsupported-entry placeholder, status and reason. Deleting an actor leaves the job with a null actor. The API excludes the saved directory, root identity and claim/attention metadata; it derives counts from item states. Finished jobs are pruned to the latest 100 at worker completion or offline retirement; unfinished active and attention jobs remain protected. Job state and filesystem changes do not form a single transaction.
+
 ### `Ports`
 
 Contains a unique integer `port_number` and an `is_available` flag. Creation reserves a row under the lifecycle ordering rules; deletion releases it only through the successful guarded cleanup transaction.
