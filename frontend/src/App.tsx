@@ -17,6 +17,7 @@ import ModeratorPanelConfiguration from "./components/moderatorPanel/ModeratorPa
 import ModeratorPanelDataManagement from "./components/moderatorPanel/ModeratorPanelDataManagement";
 import Missions from "./components/missions/Missions";
 import Settings from "./components/settings/Settings";
+import ModUpdates from "./components/moderatorPanel/ModUpdates";
 
 function ProtectedNavigationShell() {
 	return <Navbar content={<Outlet />} />;
@@ -51,6 +52,7 @@ export default function App() {
 							<Route path="/settings" element={<Settings />} />
 							<Route path="/instances" element={<Instances />} />
 							<Route path="/missions" element={<Missions />} />
+							<Route path="/moderator_panel_mod_updates" element={<ModUpdates />} />
 							<Route
 								path="/moderator_panel_data_management"
 								element={<ModeratorPanelDataManagement />}

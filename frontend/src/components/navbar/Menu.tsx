@@ -13,6 +13,7 @@ import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import DatasetOutlinedIcon from "@mui/icons-material/DatasetOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import FolderIcon from "@mui/icons-material/Folder";
+import SystemUpdateAltIcon from "@mui/icons-material/SystemUpdateAlt";
 import { useState } from "react";
 import { useAuth } from "../../contexts/AuthContext";
 import { useCustomTheme } from "../../contexts/ThemeContext";
@@ -112,6 +113,15 @@ export default function Menu() {
 							<StarBorder />
 						</SettingsOutlinedIcon>
 						<ListItemText primary="Konfiguracja" />
+					</ListItemButton>
+					<ListItemButton
+						sx={{ pl: 3, display: isAdmin ? "flex" : "none" }}
+						component={Link}
+						to="/moderator_panel_mod_updates"
+						selected={path === "/moderator_panel_mod_updates"}
+					>
+						<ListItemIcon><SystemUpdateAltIcon /></ListItemIcon>
+						<ListItemText primary="Aktualizacja modów" />
 					</ListItemButton>
 				</List>
 			</Collapse>
