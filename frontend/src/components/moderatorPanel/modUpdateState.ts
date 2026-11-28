@@ -33,6 +33,7 @@ export function reasonLabel(reason: string): string {
 	const labels: Record<string, string> = {
 		unsupported_entry: "Nieobsługiwany wpis",
 		download_failed: "Pobieranie nie powiodło się",
+		infrastructure_failure: "Błąd infrastruktury pobierania",
 		not_attempted: "Nie podjęto próby aktualizacji",
 		recovery_required: "Wymagana interwencja administratora",
 	};

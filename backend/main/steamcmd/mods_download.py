@@ -37,6 +37,10 @@ class DownloadResult(list[str]):
         self.cleanup_reason = "filesystem_cleanup_pending"
 
 
+class DownloadCleanupUncertainError(RuntimeError):
+    """A download workspace could not be safely removed."""
+
+
 def _require_not_cancelled(cancel_check: Callable[[], bool] | None) -> None:
     if cancel_check is None:
         return
@@ -172,6 +176,8 @@ def download_mods(
     config_snapshot: dict[str, Any] | None = None,
     cancel_check: Callable[[], bool] | None = None,
     before_shared_write: Callable[[], None] | None = None,
+    strict_cleanup: bool = False,
+    expected_root_identity: tuple[int, int] | None = None,
 ) -> list[str] | None:
     """Downloads mods using SteamCMD.
 
@@ -345,7 +351,13 @@ def download_mods(
                     log_callback=safe_log_callback,
                 )
             _before_shared_write(cancel_check, before_shared_write)
-            ghost_folder.move_files(destination_path=mods_dir, internal_path="steamapps/workshop/content/107410")
+            publication_kwargs = {}
+            if expected_root_identity is not None:
+                publication_kwargs = {
+                    "expected_root_identity": expected_root_identity,
+                    "expected_names": set(mods_to_download),
+                }
+            ghost_folder.move_files(destination_path=mods_dir, internal_path="steamapps/workshop/content/107410", **publication_kwargs)
 
         if failed_mods:
             if safe_error_callback:
@@ -372,6 +384,8 @@ def download_mods(
             # Keep it for trusted task-level quarantine and recovery handling.
             pass
         elif not ghost_folder.cleanup():
+            if strict_cleanup:
+                raise DownloadCleanupUncertainError() from None
             if primary_failure:
                 _best_effort_process_log(
                     safe_log_callback,

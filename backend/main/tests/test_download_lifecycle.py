@@ -269,6 +269,22 @@ class DownloadLifecycleTests(unittest.TestCase):
             self.assertIs(raised.exception, primary_error)
             ghost.cleanup.assert_called_once_with()
 
+    def test_strict_cleanup_reports_uncertainty_even_when_download_failed(self) -> None:
+        from main.steamcmd.mods_download import DownloadCleanupUncertainError
+        with tempfile.TemporaryDirectory() as temp_dir:
+            snapshot = self._snapshot(temp_dir)
+            ghost = Mock(ghost_folder_path="/fake/workspace")
+            ghost.cleanup.return_value = False
+            with (
+                patch("main.steamcmd.mods_download.config.snapshot", return_value=snapshot),
+                patch("main.steamcmd.mods_download.delete_steamcmd_appcache"),
+                patch("main.steamcmd.mods_download.GhostFolder", return_value=ghost),
+                patch("main.steamcmd.mods_download.generate_steam_guard_code", return_value="ABCDE"),
+                patch("main.steamcmd.mods_download.test_connection", side_effect=RuntimeError("private failure")),
+            ):
+                with self.assertRaises(DownloadCleanupUncertainError):
+                    download_mods(["123"], "same-name", lim=1, strict_cleanup=True)
+
     def test_unconfirmed_process_cleanup_retains_workspace_through_outer_finally(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             snapshot = self._snapshot(temp_dir)

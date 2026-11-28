@@ -27,7 +27,7 @@ from .download_leases import (
 )
 from .instance_lifecycle import lifecycle_transaction, require_lifecycle_autocommit
 from .instance_tasks import create_instance_task_binding
-from .models import InstanceTask, Instances
+from .models import InstanceTask, Instances, ModUpdate
 from .modpreset.modpathing import check_installed
 from .modpreset.preset_extraction import preset_parser
 from .steamcmd.mods_download import download_mods
@@ -81,6 +81,8 @@ def reserve_download(
     """
     require_lifecycle_autocommit()
     with lifecycle_transaction():
+        if ModUpdate.objects.filter(finished_at__isnull=True).exists():
+            raise DownloadAdmissionError("busy")
         instance = Instances.objects.select_for_update().filter(pk=instance_id).first()
         if instance is None:
             raise DownloadAdmissionError("not_found")

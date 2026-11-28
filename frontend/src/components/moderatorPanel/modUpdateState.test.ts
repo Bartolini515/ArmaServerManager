@@ -21,3 +21,4 @@ console.log("Mod update state tests passed.");
 
 assert(reasonLabel("unsupported_entry") === "Nieobsługiwany wpis", "known skip reason should be translated");
 assert(reasonLabel("unexpected sensitive value") === "Szczegóły niedostępne", "unknown reason must not be displayed");
+assert(reasonLabel("infrastructure_failure") === "Błąd infrastruktury pobierania", "infrastructure failures should be explained");
