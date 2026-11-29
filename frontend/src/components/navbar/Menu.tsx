@@ -120,7 +120,7 @@ export default function Menu() {
 						to="/moderator_panel_mod_updates"
 						selected={path === "/moderator_panel_mod_updates"}
 					>
-						<ListItemIcon><SystemUpdateAltIcon /></ListItemIcon>
+						<SystemUpdateAltIcon />
 						<ListItemText primary="Aktualizacja" />
 					</ListItemButton>
 				</List>
