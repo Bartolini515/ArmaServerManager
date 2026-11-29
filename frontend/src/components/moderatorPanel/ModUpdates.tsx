@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, List, ListItem, ListItemButton, ListItemText, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Divider, IconButton, LinearProgress, List, ListItem, ListItemButton, ListItemText, TextField, Typography } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
 import AxiosInstance from "../AxiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
 import { getApiErrorMessage } from "../../util/api-error";
@@ -14,7 +15,7 @@ const countLabel = (job: ModUpdateJob) => `${job.succeeded_count}/${job.total_co
 
 function ItemGroup({ title, items }: { title: string; items: ModUpdateItem[] }) {
 	return <Box sx={{ mt: 2 }}>
-		<Typography variant="subtitle1">{title} ({items.length})</Typography>
+		<Typography variant="subtitle1" sx={{ fontWeight: "bold" }}>{title} ({items.length})</Typography>
 		{items.length === 0 ? <Typography color="text.secondary">Brak</Typography> :
 			<List dense>{items.map((item, index) => <ListItem key={`${item.mod_id}-${index}`}><ListItemText primary={item.mod_id} secondary={reasonLabel(item.reason) || undefined} /></ListItem>)}</List>}
 	</Box>;
@@ -99,24 +100,42 @@ export default function ModUpdates() {
 		{loaded && jobs.length === 0 && <Typography color="text.secondary">Brak aktualizacji.</Typography>}
 		<List>{jobs.map(job => <ListItemButton key={job.id} onClick={() => setSelectedId(job.id)}><ListItemText primary={`${dateLabel(job.created_at)} — ${countLabel(job)}`} secondary={`${job.scope === "single" ? "Jeden mod" : "Wszystkie mody"} · ${statusLabels[job.status]}`} /></ListItemButton>)}</List>
 		<Dialog open={dialog !== null} onClose={() => { if (!busy) setDialog(null); }} fullWidth maxWidth="sm">
-			<DialogTitle>{dialog === "single" ? "Aktualizuj jeden mod" : "Aktualizuj wszystkie mody"}</DialogTitle>
+			<DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
+				{dialog === "single" ? "Aktualizuj jeden mod" : "Aktualizuj wszystkie mody"}
+				<IconButton aria-label="Zamknij" disabled={busy} onClick={() => setDialog(null)}><CloseIcon sx={{ color: "red" }} /></IconButton>
+			</DialogTitle>
 			<DialogContent>
 				{dialog === "single" ? <TextField autoFocus fullWidth margin="normal" label="ID moda Workshop" value={modId} onChange={event => setModId(event.target.value)} error={modId.length > 0 && !isValidWorkshopId(modId)} helperText="Wpisz wyłącznie cyfry 0–9." inputProps={{ inputMode: "numeric" }} /> : <Typography>Czy na pewno rozpocząć aktualizację wszystkich modów?</Typography>}
 				{submitError && <Alert severity="error" sx={{ mt: 2 }}>{submitError}</Alert>}
 			</DialogContent>
-			<DialogActions><Button disabled={busy} onClick={() => setDialog(null)}>Anuluj</Button><Button disabled={busy || (dialog === "single" && !isValidWorkshopId(modId))} onClick={() => { void submit(); }}>Rozpocznij</Button></DialogActions>
+			<DialogActions><Button disabled={busy || (dialog === "single" && !isValidWorkshopId(modId))} onClick={() => { void submit(); }}>Rozpocznij</Button></DialogActions>
 		</Dialog>
 		<Dialog open={selectedId !== null} onClose={() => setSelectedId(null)} fullWidth maxWidth="sm">
-			<DialogTitle>Szczegóły aktualizacji</DialogTitle>
+			<DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
+				Szczegóły aktualizacji
+				<IconButton aria-label="Zamknij" onClick={() => setSelectedId(null)}><CloseIcon sx={{ color: "red" }} /></IconButton>
+			</DialogTitle>
 			<DialogContent>
 				{detailError && <Alert severity="warning">{detailError}</Alert>}
 				{detail && groups ? <>
-					<Typography>Rozpoczęto: {dateLabel(detail.created_at)}</Typography><Typography>Zakończono: {dateLabel(detail.finished_at)}</Typography>
-					<Typography>Tryb: {detail.scope === "single" ? "Jeden mod" : "Wszystkie mody"}</Typography><Typography>Status: {statusLabels[detail.status]}</Typography><Typography>Użytkownik: {detail.actor ?? "—"}</Typography>
-					<Typography>Aktualizacja: {countLabel(detail)} · Błędy: {detail.failed_count} · Pominięte: {detail.skipped_count}</Typography>
+					<Box sx={{ mb: 4 }}>
+						{[
+							["Rozpoczęto", dateLabel(detail.created_at)],
+							["Zakończono", dateLabel(detail.finished_at)],
+							["Tryb", detail.scope === "single" ? "Jeden mod" : "Wszystkie mody"],
+							["Status", statusLabels[detail.status]],
+							["Użytkownik", detail.actor ?? "—"],
+							["Aktualizacja", countLabel(detail)],
+							["Błędy", detail.failed_count],
+							["Pominięte", detail.skipped_count],
+						].map(([label, value], index) => <Box key={label}>
+							{index > 0 && <Divider />}
+							<Typography sx={{ py: 1 }}><Box component="span" sx={{ fontWeight: "bold" }}>{label}:</Box> {value}</Typography>
+						</Box>)}
+					</Box>
 					<ItemGroup title="Nieudane" items={groups.failed} /><ItemGroup title="Zaktualizowane" items={groups.succeeded} /><ItemGroup title="Pominięte" items={groups.skipped} /><ItemGroup title="Oczekujące lub w trakcie" items={groups.pending} />
 				</> : !detailError && <Typography>Ładowanie...</Typography>}
-			</DialogContent><DialogActions><Button onClick={() => setSelectedId(null)}>Zamknij</Button></DialogActions>
+			</DialogContent>
 		</Dialog>
 	</Box>;
 }

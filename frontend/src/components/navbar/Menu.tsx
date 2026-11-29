@@ -121,7 +121,7 @@ export default function Menu() {
 						selected={path === "/moderator_panel_mod_updates"}
 					>
 						<ListItemIcon><SystemUpdateAltIcon /></ListItemIcon>
-						<ListItemText primary="Aktualizacja modów" />
+						<ListItemText primary="Aktualizacja" />
 					</ListItemButton>
 				</List>
 			</Collapse>
