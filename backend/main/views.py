@@ -18,7 +18,7 @@ from knox.models import AuthToken
 import psutil
 import platform
 from django.db import DatabaseError, IntegrityError, transaction
-from uuid import uuid4
+from uuid import UUID, uuid4
 from .modpreset.modpathing import check_installed
 from .modpreset.preset_extraction import preset_parser
 from .modpreset.start_files import generate_sh_file, check_sh_file_exists, generate_server_config
@@ -505,6 +505,8 @@ class InstancesViewset(viewsets.ModelViewSet):
         try:
             queued = None
             with lifecycle_transaction():
+                if ModUpdate.objects.filter(finished_at__isnull=True).exists():
+                    return Response({"message": "Trwa aktualizacja modów."}, status=409)
                 instance = self.filter_queryset(self.get_queryset()).select_for_update().filter(
                     pk=pk
                 ).first()
@@ -1339,3 +1341,43 @@ class MissionsViewset(viewsets.ModelViewSet):
             return response
         else:
             return Response(serializer.errors, status=400)
+
+class ModUpdatesViewset(viewsets.ViewSet):
+    permission_classes = [permissions.IsAdminUser]
+
+    def _reconcile(self, job):
+        from .mod_updates import reconcile_update
+        if job.status not in ('queued', 'running'):
+            return job
+        try:
+            state = AsyncResult(str(job.pk)).status
+        except Exception:
+            state = None
+        return reconcile_update(job, state)
+
+    def list(self, request):
+        from .mod_updates import serialize_job
+        return Response([serialize_job(self._reconcile(job)) for job in ModUpdate.objects.select_related('actor').order_by('-created_at')])
+
+    def retrieve(self, request, pk=None):
+        from .mod_updates import serialize_job
+        try:
+            update_id = UUID(str(pk))
+        except (ValueError, TypeError, AttributeError):
+            raise Http404 from None
+        return Response(serialize_job(self._reconcile(get_object_or_404(ModUpdate.objects.select_related('actor'), pk=update_id))))
+
+    def create(self, request):
+        from .mod_updates import UpdateError, reserve_update, serialize_job
+        try:
+            job = reserve_update(request.user, request.data.get('scope'), request.data.get('mod_id'))
+        except ValueError:
+            return Response({'message': 'Nieprawidłowy identyfikator moda lub zakres aktualizacji.'}, status=400)
+        except UpdateError:
+            return Response({'message': 'Nie można rozpocząć aktualizacji modów.'}, status=409)
+        try:
+            mod_update_task.apply_async(kwargs={'job_id': str(job.pk)}, task_id=str(job.pk))
+        except Exception:
+            ModUpdate.objects.filter(pk=job.pk, status='queued').update(status='attention', attention_reason='dispatch_unverified')
+            job.refresh_from_db()
+        return Response(serialize_job(job), status=202)

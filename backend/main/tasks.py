@@ -1453,3 +1453,8 @@ def _reconcile_instance_locked(instance: Instances) -> str | None:
         instance.save()
         return None
     return None
+
+@shared_task(bind=True)
+def mod_update_task(self, job_id):
+    from .mod_updates import run_update
+    return run_update(self, job_id)

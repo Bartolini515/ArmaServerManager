@@ -46,6 +46,10 @@ First-start log bytes are staged with `staged_first_instance_log` in the lifecyc
 
 ## Downloads
 
+Shared mod updates use durable job and item rows, the lifecycle transaction and the shared renewable download lease. Admission requires every instance stopped and no unfinished instance task or update; an unfinished update blocks starts and instance downloads. The worker claims the job once and processes installed direct ASCII-numeric directories sequentially. It moves each original into a private same-filesystem backup, downloads fresh content, then discards the backup; a failed download continues only if restoration succeeds. Uncertain backup, process, restore, or cleanup leaves an unfinished attention fence. The database and filesystem are not atomically committed together.
+
+The secure backup implementation currently supports Linux only and fails closed on other platforms before moving mod data. It records the root device and inode at admission, checks that identity while working, and uses pinned directory handles, private stages and identity-checked, no-replace renames for backup and publication. Restoration refuses an occupied destination, preserving evidence for an operator. Native Linux filesystem behavior was not verified by the Windows-hosted test run. See [troubleshooting](troubleshooting.md) before any repair.
+
 The administrative `download_attention` and `resolve_download_attention` commands inspect or retire individual attention-fenced download bindings. Resolution defaults to a dry run and requires explicit operator attestation of worker and SteamCMD quiescence; it does not establish quiescence itself. It preserves the record and fences later deliveries under the lifecycle transaction.
 
 The preliminary SteamCMD connection check allows 60 seconds for startup and login. Cancellation remains checked at intervals of at most 0.25 seconds during the cancellable check. A timeout still requires process cleanup and may leave durable attention if cleanup cannot be verified.

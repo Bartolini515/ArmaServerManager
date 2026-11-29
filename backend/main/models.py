@@ -1,4 +1,5 @@
 import os
+import uuid
 from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.contrib.auth.base_user import BaseUserManager
@@ -189,3 +190,23 @@ class Missions(models.Model):
         if self.mission_file and os.path.exists(self.mission_file.path):
             os.remove(self.mission_file.path)
         super().delete(*args, **kwargs)
+
+class ModUpdate(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(Profile, null=True, on_delete=models.SET_NULL)
+    scope = models.CharField(max_length=8)
+    status = models.CharField(max_length=16, default='queued')
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    mods_directory = models.CharField(max_length=2048)
+    root_device = models.BigIntegerField(null=True)
+    root_inode = models.BigIntegerField(null=True)
+    attention_reason = models.CharField(max_length=64, blank=True, default='')
+
+
+class ModUpdateItem(models.Model):
+    job = models.ForeignKey(ModUpdate, related_name='items', on_delete=models.CASCADE)
+    mod_id = models.CharField(max_length=255)
+    status = models.CharField(max_length=16, default='pending')
+    reason = models.CharField(max_length=128, blank=True, default='')

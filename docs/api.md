@@ -62,11 +62,21 @@ The instance serializer validates names as ASCII letters, digits, underscores, a
 
 ## Download admission and task status
 
+An unfinished shared mod update also blocks new instance downloads and starts. See Shared mod updates below.
+
 `reserve_download` executes under the lifecycle mutex. It checks same-instance reuse first and returns the existing task ID without preflight or redispatch. It then rejects a non-stopped instance, another active download, or another unfinished operation before running new-admission preflight. Only genuinely new work checks for an administrative superuser where needed, snapshots configuration, validates the target preset and mods-directory setting, and requires at least 20 GiB free disk space. Failed preflight creates no binding. A valid new binding is committed before dispatch; download dispatch passes only `instance_id`. Reuse and new dispatch both return HTTP 202 with a string `task_id`.
 
 Download conflict responses are static: a non-stopped instance returns HTTP 409 with `Serwer musi być zatrzymany przed pobraniem modów.`, and an active global download or other operation returns HTTP 409 with `Inna operacja serwera lub pobierania jest już w toku.` A missing target returns 404. Preset/path, missing-superuser, disk, and enqueue failures use the static 400/404/500 responses defined by the view; raw exceptions and host paths are not returned.
 
 The status endpoint authorizes its persisted binding before reading Celery. Superseded bindings return HTTP 200 `REVOKED`; persisted attention returns HTTP 200 `REQUIRES_ATTENTION` with a fixed status message, before backend access. If any terminal backend state (`SUCCESS`, `FAILURE`, or `REVOKED`) disagrees with an unfinished DOWNLOAD binding, the view takes the lifecycle mutex, rereads the binding, and persists `worker_state_unverified` attention unless completion or supersession won concurrently. It does not infer a claim or finish, return the backend payload, requeue work, or release the global fence. A later queued delivery is rejected before claim/readiness mutation. Pending/null backend results remain nonterminal; finished stale-PENDING bindings are retired and return 404. Generic task failures are presented with a static error message.
+
+## Shared mod updates
+
+These endpoints require staff access. `POST /api/mod-updates/` accepts `{"scope":"single","mod_id":"123"}` for one installed direct directory, or `{"scope":"all"}` for a scan of the configured mod directory. An ID must be a nonempty string of at most 255 ASCII digits. The all scan records unsupported entries as skipped with a static placeholder; it does not follow symlinks. Invalid requests return 400, and an unavailable configuration, filesystem, instance, or conflicting operation returns a static 409. A successful reservation returns HTTP 202 and the job object. Dispatch uncertainty can also return 202 with an attention job; acceptance does not establish completion.
+
+`GET /api/mod-updates/` returns an unpaginated array newest first; `GET /api/mod-updates/<id>/` returns one object. Each object contains `id`, `scope`, `status`, `actor` (username or null), `created_at`, `finished_at`, `total_count`, `succeeded_count`, `failed_count`, `skipped_count`, and `items`. Each item has `mod_id`, `status`, and `reason`. Job statuses are `queued`, `running`, `succeeded`, `failed`, and `attention`; item statuses are `pending`, `running`, `succeeded`, `failed`, and `skipped`. Counts include all recorded items, including skipped entries. The staff UI polls history and details, shows failed items first, and asks for confirmation before an all-mod update.
+
+On a history or detail read, an unfinished queued or running job is moved to attention if Celery reports a terminal state, if it has been queued for more than 15 minutes, or if it has been claimed for more than 24 hours. Pending items become failed as `not_attempted` and running items as `recovery_required`. Attention retains the fence; neither timing nor backend state proves process quiescence.
 
 ## Managed file behavior
 
