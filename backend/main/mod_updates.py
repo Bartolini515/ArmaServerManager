@@ -1,5 +1,7 @@
 """Admission and execution for global workshop updates."""
 import os
+import logging
+import re
 import stat
 from datetime import timedelta
 
@@ -10,6 +12,20 @@ from .instance_lifecycle import lifecycle_transaction, require_lifecycle_autocom
 from .models import InstanceTask, Instances, ModUpdate, ModUpdateItem
 from .utils.config import config
 from .workaround.ghost_folder import _directory_path_identity
+from .utils.steam_errors import SteamCommandError, SteamSecretRedactor, safe_steam_diagnostic
+
+logger = logging.getLogger(__name__)
+
+
+def _update_diagnostic(exc, redactor):
+    if isinstance(exc, SteamCommandError):
+        detail = exc.diagnostic
+        if isinstance(detail, str) and re.fullmatch(
+            r'(?:OSError: (?:errno=-?[0-9]{1,10}|operating system error)|TimeoutExpired: timeout=(?:[0-9]{1,10}(?:\.[0-9]{1,6})?|unknown)|CalledProcessError: returncode=(?:-?[0-9]{1,10}|unknown))',
+            detail, flags=re.ASCII,
+        ):
+            return redactor.redact('SteamCommandError: ' + detail)
+    return safe_steam_diagnostic(exc, redactor)
 
 
 class UpdateError(Exception):
@@ -30,7 +46,7 @@ def reserve_update(actor, scope, mod_id=None):
         if InstanceTask.objects.filter(finished_at__isnull=True, superseded_at__isnull=True).exists():
             raise UpdateError('busy')
         if Instances.objects.filter(~Q(lifecycle_state=Instances.LifecycleState.STOPPED) | Q(is_running=True) | Q(pid__isnull=False)).exists():
-            raise UpdateError('busy')
+            raise UpdateError('instances_not_stopped')
         snapshot = config.snapshot()
         path = snapshot.get('paths', {}).get('mods_directory')
         if not isinstance(path, str) or not os.path.isabs(path):
@@ -176,9 +192,14 @@ def run_update(task, job_id):
                 _end(job_id, 'attention', 'backup_unverified')
                 return
             try:
+                stage = 'initialization'
+                def set_stage(value):
+                    nonlocal stage
+                    if value in ('credentials', 'steam_guard', 'appcache', 'workspace', 'connection', 'download', 'publication'):
+                        stage = value
                 result = download_mods(mods_to_download=[item.mod_id], name='mod-update', config_snapshot=snapshot,
                     cancel_check=lambda: lease.is_lost, before_shared_write=check, strict_cleanup=True,
-                    expected_root_identity=(job.root_device, job.root_inode))
+                    expected_root_identity=(job.root_device, job.root_inode), diagnostic_stage_callback=set_stage)
                 check()
                 if getattr(result, 'cleanup_pending', False):
                     raise DownloadCleanupUncertainError()
@@ -187,7 +208,13 @@ def run_update(task, job_id):
                 item.save(update_fields=['status', 'reason'])
                 _end(job_id, 'attention', 'worker_unverified')
                 return
-            except Exception:
+            except Exception as exc:
+                try:
+                    auth = snapshot.get('steam_auth', {})
+                    redactor = SteamSecretRedactor((auth.get('username', ''), auth.get('password', ''), auth.get('shared_secret', '')))
+                    logger.error('Shared mod update infrastructure failure: job=%s stage=%s diagnostic=%s', job.pk, stage, _update_diagnostic(exc, redactor))
+                except Exception:
+                    pass
                 try:
                     check()
                     backup.restore()

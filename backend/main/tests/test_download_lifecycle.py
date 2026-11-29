@@ -31,6 +31,19 @@ from main.workaround.ghost_folder import GhostFolder, _atomic_publish
 
 
 class DownloadLifecycleTests(unittest.TestCase):
+    def test_update_diagnostic_stage_tracks_connection_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            stages = []
+            snapshot = self._snapshot(temp_dir)
+            with (
+                patch('main.steamcmd.mods_download.delete_steamcmd_appcache'),
+                patch('main.steamcmd.mods_download.test_connection', side_effect=OSError(13, 'private')),
+            ):
+                with self.assertRaises(OSError):
+                    download_mods(['123'], 'update', config_snapshot=snapshot,
+                                  diagnostic_stage_callback=stages.append)
+            self.assertEqual(stages[-1], 'connection')
+
     def test_connection_allows_slow_steam_startup_with_cancellation(self) -> None:
         process = Mock(returncode=0)
         attempts = 0

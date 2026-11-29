@@ -178,6 +178,7 @@ def download_mods(
     before_shared_write: Callable[[], None] | None = None,
     strict_cleanup: bool = False,
     expected_root_identity: tuple[int, int] | None = None,
+    diagnostic_stage_callback: Callable[[str], None] | None = None,
 ) -> list[str] | None:
     """Downloads mods using SteamCMD.
 
@@ -212,6 +213,8 @@ def download_mods(
     steamcmd_dir = paths.get("steamcmd", "")
     steamguard = None
 
+    if diagnostic_stage_callback:
+        diagnostic_stage_callback('credentials')
     login, password = load_credentials(snapshot)
     redactor = secret_redactor or SteamSecretRedactor(
         (
@@ -229,6 +232,8 @@ def download_mods(
     safe_error_callback = redactor.callback(error_callback)
     safe_log_callback = _cancel_aware_callback(safe_log_callback, cancel_check)
     safe_error_callback = _cancel_aware_callback(safe_error_callback, cancel_check)
+    if diagnostic_stage_callback:
+        diagnostic_stage_callback('steam_guard')
     steamguard = assign_new_steamguard(
         steamguard=steamguard,
         log_callback=safe_log_callback,
@@ -242,9 +247,13 @@ def download_mods(
         safe_log_callback('Loaded login credentials.')
     
     _before_shared_write(cancel_check, before_shared_write)
+    if diagnostic_stage_callback:
+        diagnostic_stage_callback('appcache')
     delete_steamcmd_appcache(steamcmd_dir, safe_log_callback)
 
     _before_shared_write(cancel_check, before_shared_write)
+    if diagnostic_stage_callback:
+        diagnostic_stage_callback('workspace')
     ghost_folder = GhostFolder(
         name=name,
         path=download_dir,
@@ -257,6 +266,8 @@ def download_mods(
     result: DownloadResult | None = None
     try:
         _before_shared_write(cancel_check, before_shared_write)
+        if diagnostic_stage_callback:
+            diagnostic_stage_callback('connection')
         if not test_connection(
             steamcmd_dir,
             login,
@@ -272,6 +283,8 @@ def download_mods(
             _require_not_cancelled(cancel_check)
             progress_callback(0, len(mods_to_download))
 
+        if diagnostic_stage_callback:
+            diagnostic_stage_callback('download')
         for i in range(math.ceil(len(mods_to_download) / lim)):
             _require_not_cancelled(cancel_check)
             batch = mods_to_download[i * lim:min((i + 1) * lim, len(mods_to_download))]
@@ -342,6 +355,8 @@ def download_mods(
                 _require_not_cancelled(cancel_check)
                 progress_callback(min((i + 1) * lim, len(mods_to_download)), len(mods_to_download))
 
+        if diagnostic_stage_callback:
+            diagnostic_stage_callback('publication')
         if not (failed_mods and not claimed_success):
             for wid in mods_to_download:
                 _before_shared_write(cancel_check, before_shared_write)

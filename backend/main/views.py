@@ -1373,7 +1373,9 @@ class ModUpdatesViewset(viewsets.ViewSet):
             job = reserve_update(request.user, request.data.get('scope'), request.data.get('mod_id'))
         except ValueError:
             return Response({'message': 'Nieprawidłowy identyfikator moda lub zakres aktualizacji.'}, status=400)
-        except UpdateError:
+        except UpdateError as exc:
+            if exc.args == ('instances_not_stopped',):
+                return Response({'code': 'instances_not_stopped', 'error': 'Wszystkie instancje muszą być zatrzymane przed aktualizacją modów.'}, status=409)
             return Response({'message': 'Nie można rozpocząć aktualizacji modów.'}, status=409)
         try:
             mod_update_task.apply_async(kwargs={'job_id': str(job.pk)}, task_id=str(job.pk))

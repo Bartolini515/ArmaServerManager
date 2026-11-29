@@ -34,6 +34,8 @@ To retire one specific reservation, first independently verify that every downlo
 
 ## Shared mod update requires attention
 
+An item marked `infrastructure_failure` means the worker caught an ordinary download exception and restored the previous mod. The Celery worker logger `main.mod_updates` emits a best-effort `Shared mod update infrastructure failure` record containing a fixed stage and a sanitized exception category or errno. This diagnostic excludes exception messages and paths; logging failure can leave it absent. Share only that diagnostic record, not full logs or configuration. The record identifies the failing phase, not necessarily the underlying cause.
+
 From the backend directory, `python manage.py mod_update_attention` lists unfinished jobs and their item states without host paths. An unfinished job fences starts, instance downloads, and further updates. Secure backups currently require Linux; on other platforms the worker fails closed before moving mod data and leaves attention.
 
 History and detail reads also mark an unfinished job as attention when the Celery state is terminal, the queued job is older than 15 minutes, or the claimed job is older than 24 hours. This keeps the fence in place; it does not establish that a worker or process has stopped.

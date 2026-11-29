@@ -19,6 +19,22 @@ class ModUpdateAdmissionTests(TransactionTestCase):
         self.client.force_authenticate(user)
         self.assertEqual(self.client.get('/api/mod-updates/').status_code, 403)
 
+    def test_non_stopped_instance_has_specific_admission_response(self):
+        from main.models import Instances, Ports
+        port = Ports.objects.create(port_number=25209, is_available=False)
+        instance = Instances.objects.create(name='test-server', user=self.staff, port=port, preset='preset.html')
+        for values in (
+            {'lifecycle_state': 'starting'}, {'lifecycle_state': 'running'},
+            {'lifecycle_state': 'stopping'}, {'lifecycle_state': 'unknown'},
+            {'lifecycle_state': 'stopped', 'is_running': True},
+            {'lifecycle_state': 'stopped', 'is_running': False, 'pid': 123},
+        ):
+            Instances.objects.filter(pk=instance.pk).update(lifecycle_state='stopped', is_running=False, pid=None)
+            Instances.objects.filter(pk=instance.pk).update(**values)
+            response = self.client.post('/api/mod-updates/', {'scope': 'all'}, format='json')
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.data.get('code'), 'instances_not_stopped', values)
+
     def test_update_reservation_blocks_download_admission(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
@@ -249,6 +265,42 @@ class ModUpdateAdmissionTests(TransactionTestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, 'failed')
         self.assertEqual(list(job.items.order_by('id').values_list('reason', flat=True)), ['infrastructure_failure', 'not_attempted'])
+
+    def test_infrastructure_diagnostic_is_safe_and_identifies_download_stage(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from main.models import ModUpdate, ModUpdateItem
+        from main.mod_updates import run_update
+        job = ModUpdate.objects.create(actor=self.staff, scope='single', mods_directory='C:/test')
+        ModUpdateItem.objects.create(job=job, mod_id='123')
+        class Lease:
+            is_lost = False
+            def acquire(self): return True
+            def start_heartbeat(self): pass
+            def assert_owned(self): pass
+            def release(self): pass
+        class Backup:
+            def restore(self): pass
+        def fail_download(**kwargs):
+            kwargs['diagnostic_stage_callback']('connection')
+            raise OSError(13, 'private-password C:/private/path')
+        snapshot = {'paths': {'mods_directory': 'C:/test', 'logs_directory': 'C:/logs', 'steamcmd': 'C:/steam', 'download_directory': 'C:/downloads'}, 'steam_auth': {'password': 'private-password'}}
+        with patch('main.mod_updates._directory_path_identity', return_value=(None, None)), patch('main.mod_updates.config.snapshot', return_value=snapshot), patch('main.download_jobs._new_download_lease', return_value=Lease()), patch('main.mod_update_files.prepare_backup', return_value=Backup()), patch('main.steamcmd.mods_download.download_mods', side_effect=fail_download), self.assertLogs('main.mod_updates', level='ERROR') as captured:
+            run_update(SimpleNamespace(request=SimpleNamespace(id=str(job.pk))), str(job.pk))
+        output = ' '.join(captured.output)
+        self.assertIn('connection', output)
+        self.assertIn('errno=13', output)
+        self.assertNotIn('private-password', output)
+        self.assertNotIn('C:/private/path', output)
+
+    def test_steam_diagnostic_accepts_only_safe_nested_details(self):
+        from main import mod_updates
+        from main.utils.steam_errors import SteamCommandError, SteamSecretRedactor
+        self.assertTrue(callable(getattr(mod_updates, '_update_diagnostic', None)))
+        _update_diagnostic = mod_updates._update_diagnostic
+        redactor = SteamSecretRedactor(('private-password',))
+        self.assertEqual(_update_diagnostic(SteamCommandError('error', diagnostic='OSError: errno=2'), redactor), 'SteamCommandError: OSError: errno=2')
+        self.assertEqual(_update_diagnostic(SteamCommandError('error', diagnostic='private-password C:/private/path'), redactor), 'SteamCommandError: details omitted')
 
     def test_terminal_celery_state_reconciles_unfinished_job_to_attention(self):
         from types import SimpleNamespace

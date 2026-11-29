@@ -3,7 +3,8 @@ import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, 
 import CloseIcon from "@mui/icons-material/Close";
 import AxiosInstance from "../AxiosInstance";
 import { useAuth } from "../../contexts/AuthContext";
-import { getApiErrorMessage } from "../../util/api-error";
+import { getApiErrorData, getApiErrorStatus } from "../../util/api-error";
+import { modUpdateAdmissionMessage } from "./modUpdateAdmission";
 import { isValidWorkshopId, partitionUpdateItems, reasonLabel } from "./modUpdateState";
 import type { ModUpdateItem, ModUpdateJob } from "./modUpdateState";
 
@@ -79,7 +80,7 @@ export default function ModUpdates() {
 			await AxiosInstance.post("mod-updates/", dialog === "single" ? { scope: "single", mod_id: modId } : { scope: "all" });
 			setDialog(null); setModId(""); setLoaded(false); setRevision(value => value + 1);
 		} catch (error: unknown) {
-			setSubmitError(getApiErrorMessage(error, "Nie udało się rozpocząć aktualizacji."));
+			setSubmitError(modUpdateAdmissionMessage(getApiErrorStatus(error), getApiErrorData(error)));
 			setRevision(value => value + 1);
 		} finally { setBusy(false); }
 	};
