@@ -121,3 +121,7 @@ The lifecycle mutex is a coordination row, not a relation to an individual insta
 The accepted HTTP path orders same-instance reuse and global/lifecycle conflicts before new-admission config, preset, and disk preflight while the lifecycle mutex is held. Failed preflight leaves no binding. Task-status attention and download claims use the same lifecycle coordinator; another unfinished claimed or attention-fenced download blocks worker claim/current-claim/readiness checks. A healthy unclaimed legacy download does not alone block a worker claim. The SQLite/injected coordinator tests prove application ordering only; they do not prove production MySQL row-lock timing.
 
 Stop, compensation, and reconciliation use the saved `process_executable` together with PID birth time and the run marker. A mismatch or unverifiable identity leaves lifecycle state unknown and does not trigger a signal. The persisted field already existed; this repair required no schema migration.
+
+## Instance lifecycle repair audit
+
+`InstanceLifecycleRepair` (migration `0014_instance_lifecycle_repair`) stores the owning instance, creation time, source (`operator` or `reconciliation`), action, before/after lifecycle and task snapshots, and their SHA-256 fingerprints. Snapshots retain run/task fencing and process birth identity evidence; executable paths are digested, and environments and command lines are excluded. Rows are created transactionally with each repair and cascade on instance deletion. No API fields or routes are added.

@@ -586,14 +586,22 @@ def _resolve_launched_identity(
     root_identity: ProcessIdentity,
     run_id: str,
     expected_executable: str,
+    *,
+    wait_seconds: float = 10.0,
 ) -> ProcessIdentity:
-    """Resolve the expected Arma process during a bounded shell startup window."""
-    if getattr(process, "_asm_process_identity", None) != root_identity:
+    """Verify a run root or unique descendant, optionally anchored to Popen.
+
+    A zero wait is used for read-only inspection of persisted legacy launches.
+    """
+    if process is not None and getattr(process, "_asm_process_identity", None) != root_identity:
         raise UnverifiedProcessError("Launch identity is not attached to the Popen child")
-    readiness_deadline = time.monotonic() + 10.0
+    readiness_deadline = time.monotonic() + wait_seconds
+    def exited():
+        return process is not None and process.poll() is not None
+
     while True:
         try:
-            if process.poll() is not None:
+            if exited():
                 raise UnverifiedProcessError("Popen child exited before launch verification")
         except UnverifiedProcessError:
             raise
@@ -606,7 +614,7 @@ def _resolve_launched_identity(
         _process_marker(root, root_identity, run_id)
         if _process_executable_matches(root, root_identity, expected_executable):
             root_after = get_verified_process(root_identity)
-            if root_after is None or process.poll() is not None:
+            if root_after is None or exited():
                 raise UnverifiedProcessError("Launched process identity changed")
             _process_marker(root_after, root_identity, run_id)
             if _process_executable_matches(root_after, root_identity, expected_executable):
@@ -648,11 +656,16 @@ def _resolve_launched_identity(
                     candidates.append(child_identity)
 
             root_after = get_verified_process(root_identity)
-            if root_after is None or process.poll() is not None:
+            if root_after is None or exited():
                 raise UnverifiedProcessError(
                     "Launch parent identity changed during child verification"
                 )
             _process_marker(root_after, root_identity, run_id)
+
+            if len(candidates) > 1:
+                error = UnverifiedProcessError("Multiple verified descendants")
+                error.reason = "ambiguous_candidate"
+                raise error
 
             if len(candidates) == 1:
                 selected = candidates[0]
@@ -671,9 +684,11 @@ def _resolve_launched_identity(
 
         remaining = readiness_deadline - time.monotonic()
         if remaining <= 0:
-            raise UnverifiedProcessError(
+            error = UnverifiedProcessError(
                 "Expected Arma process did not become uniquely verifiable before timeout"
             )
+            error.reason = "executable_mismatch"
+            raise error
         time.sleep(min(0.1, remaining))
 
 @shared_task()
@@ -1368,6 +1383,15 @@ def _stop_verified_instance(
 
 def _reconcile_instance_locked(instance: Instances) -> str | None:
     """Reconcile one locked row without signalling processes."""
+    if instance.lifecycle_state == Instances.LifecycleState.UNKNOWN:
+        from .instance_attention import inspect_instance, apply_proposal
+
+        proposal = inspect_instance(instance)
+        if proposal["action"] != "none":
+            apply_proposal(instance, proposal, source="reconciliation")
+        elif proposal["reason"] not in ("pending_lifecycle_work", "missing_identity"):
+            raise UnverifiedProcessError("Instance requires operator attention")
+        return None
     run_id = str(instance.run_id) if instance.run_id else None
     if not run_id or not instance.process_executable:
         return None

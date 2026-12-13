@@ -67,3 +67,21 @@ The instance log is separate from application operation logs. Check the authoriz
 ## Mission replacement is unexpected
 
 Uploading a `.pbo` with the same stored filename replaces the existing mission only for staff and when no instance has `is_running=true`. There is no version history or uploader relation.
+
+## Inspect and repair instance lifecycle attention
+
+These commands inspect host process metadata. Obtain operational authorization required by repository rules before using them on real data. Examples use a synthetic instance ID; substitute the authorized target. Do not execute them as automated checks against production settings.
+
+```text
+python manage.py instance_attention 123
+python manage.py resolve_instance_attention 123
+python manage.py resolve_instance_attention 123 --apply --confirm-quiescent --expect <fingerprint-from-dry-run>
+```
+
+Inspection and default resolution are read-only JSON proposals. `action` is `none`, `correct_identity`, `recover_live`, or `clear_exited_run`; `target_state` shows the proposed transition. Reasons distinguish missing identity, inaccessible/mismatched identity, executable mismatch, ambiguous candidate, pending lifecycle work, verified shell child, verified UDP candidate, confirmed exit and missing timeout. Output excludes paths, full environments, command lines and raw exception text. The fingerprint covers the current run, identity, deadline, administrative classification, port and task history.
+
+Before apply, independently establish that conflicting lifecycle workers and admission cannot resume; Arma need not be stopped for identity correction. Attestation is an operator assertion, not a process-quiescence test. Apply requires the dry-run fingerprint, acquires the lifecycle coordinator and row lock, checks database/task changes, and freshly verifies processes. A process observation from the dry run is never used as authority. Changed state requires fresh inspection; uncertain processes refuse repair. Reapplying an already recorded transition is a no-op while its resulting state is unchanged.
+
+Unfinished, non-superseded START/STOP bindings block repair, whether claimed or unclaimed. The tool does not delete or supersede them; investigate conflicting work separately. Verified live correction preserves run/task claims. Ordinary instances missing deadline or timeout task ID retain unknown and must be stopped explicitly through the existing guarded stop reservation/dispatch workflow after authorization. Neither inspection nor repair starts or stops Arma or contacts Celery. Confirmed-exit cleanup requires saved-birth disappearance plus repeated independent UDP absence; PID reuse and denied inspection never authorize cleanup. Old timeout messages become stale by run fencing.
+
+Successful changes retain before/after evidence in `InstanceLifecycleRepair`, including task history and an executable digest. Audit evidence is administrative data and is removed when its instance is deleted. Inspection of healthy/non-unknown rows reports `not_unknown` without offering repair.
