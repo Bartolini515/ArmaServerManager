@@ -128,6 +128,19 @@ class Instances(models.Model):
         return _single_delete_result(self, result)
 
 
+class InstanceLifecycleRepair(models.Model):
+    """Retain bounded repair evidence without host paths or environments."""
+
+    instance = models.ForeignKey(Instances, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True)
+    source = models.CharField(max_length=32)
+    action = models.CharField(max_length=32)
+    before = models.JSONField()
+    after = models.JSONField()
+    before_fingerprint = models.CharField(max_length=64)
+    after_fingerprint = models.CharField(max_length=64)
+
+
 class InstanceTask(models.Model):
     """Persist the instance that owns a task before it is sent to Celery."""
 

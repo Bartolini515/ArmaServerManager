@@ -9,6 +9,7 @@ This directory contains accepted cross-cutting decisions. Code and tests establi
 | [ADR-0001](0001-standard-library-operation-logging.md) | Use standard-library logging for application operations | Accepted |
 | [ADR-0002](0002-atomic-local-configuration.md) | Atomic local configuration snapshots and updates | Accepted |
 | [ADR-0003](0003-lifecycle-and-download-ownership.md) | Durable instance lifecycle and download ownership | Accepted |
+| [ADR-0004](0004-recoverable-instance-attention.md) | Fenced, audited instance attention recovery | Accepted |
 
 ADR-0003 records the accepted lifecycle, managed-file, and download-ownership decisions and their operational limits.
 

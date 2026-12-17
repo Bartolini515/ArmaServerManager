@@ -60,3 +60,11 @@ The preliminary SteamCMD connection check allows 60 seconds. A timeout can still
 ## Start task compatibility
 
 New start tasks publish only the instance and run identifiers after the reservation transaction commits. The task accepts a legacy `arma3_dir` keyword for already queued messages, discards it immediately, and derives the launch directory from persisted process data.
+
+### Recoverable unknown runs
+
+Unknown does not authorize clearing a reservation. Without unfinished START/STOP work, reconciliation can correct a saved launch-shell identity to its uniquely verified Arma descendant. Birth identities, run markers, canonical executable and ancestry are rechecked with the startup resolver. A unique verified UDP candidate can also recover a run whose saved root disappeared. Ambiguous or inaccessible observations retain unknown. PID reuse is uncertainty, not confirmed exit.
+
+Verified live administrative instances can become running. Ordinary instances require both the original shutdown deadline and timeout task ID; otherwise correction changes identity only, retaining unknown, claims and duplicate-start protection. Operators must explicitly arrange a normal verified stop for missing-timeout runs; repair never silently extends their lifetime or schedules a replacement deadline. Existing deadlines and timeout ownership are retained even when elapsed.
+
+A disappeared saved birth identity plus repeated empty verified UDP observations and a fresh saved-identity absence check allow confirmed-exit cleanup, subject to existing process-containment limitations. Pending START/STOP work blocks recovery. Finished/superseded bindings remain historical and stale run/task deliveries cannot acquire ownership. Every automatic or operator repair records before/after lifecycle metadata and task history in `InstanceLifecycleRepair`, without environments, command lines or executable paths. Audit rows cascade with instance deletion.
